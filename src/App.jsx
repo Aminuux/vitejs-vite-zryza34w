@@ -36,6 +36,33 @@ const buses = [
   },
 ];
 
+const covoitTrips = [
+  {
+    id: 1,
+    from: 'Hamria',
+    to: 'ENSAM Meknès',
+    time: '08:30',
+    seats: 2,
+    price: 10,
+  },
+  {
+    id: 2,
+    from: 'Marjane Meknès',
+    to: 'Hamria',
+    time: '09:15',
+    seats: 3,
+    price: 12,
+  },
+  {
+    id: 3,
+    from: 'Gare Meknès-Ville',
+    to: 'Place El Hedim',
+    time: '14:00',
+    seats: 1,
+    price: 8,
+  },
+];
+
 const translations = {
   fr: {
     hello: 'Bonjour ! 👋',
@@ -167,76 +194,34 @@ h2 { font-size: 18px; margin: 0; }
 `;
 
 function MeknesMap({ onBusClick }) {
-  const playing = true;
-  const containerRef = useRef(null);
-  const mapRef = useRef(null);
-  const markersRef = useRef({});
-  const progressRef = useRef({});
+  const mapContainer = useRef(null);
   const callbackRef = useRef(onBusClick);
 
   useEffect(() => {
     callbackRef.current = onBusClick;
   }, [onBusClick]);
 
-  // Trajets fictifs pour le prototype scolaire.
-  const routesRef = useRef([
-    {
-      id: 'D1',
-      color: '#F47C20',
-      points: [
-        [33.901, -5.539],
-        [33.899, -5.545],
-        [33.896, -5.552],
-        [33.894, -5.559],
-        [33.893, -5.568],
-      ],
-    },
-    {
-      id: 'D2',
-      color: '#16324F',
-      points: [
-        [33.92, -5.52],
-        [33.914, -5.526],
-        [33.908, -5.532],
-        [33.902, -5.541],
-        [33.898, -5.55],
-      ],
-    },
-    {
-      id: 'D3',
-      color: '#16A34A',
-      points: [
-        [33.874, -5.557],
-        [33.882, -5.553],
-        [33.889, -5.55],
-        [33.895, -5.558],
-        [33.893, -5.57],
-      ],
-    },
-  ]);
-
   useEffect(() => {
-    if (!containerRef.current || mapRef.current) return;
+    if (!mapContainer.current) return;
 
-    const routes = routesRef.current;
-
-    const map = L.map(containerRef.current).setView([33.897, -5.547], 13);
-
-    mapRef.current = map;
+    const map = L.map(mapContainer.current, {
+      zoomControl: true,
+    }).setView([33.8935, -5.5473], 13);
 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
       attribution: '&copy; OpenStreetMap contributors',
+      maxZoom: 19,
     }).addTo(map);
 
-    routes.forEach((route, index) => {
-      // Dessiner le parcours de démonstration.
-      L.polyline(route.points, {
-        color: route.color,
-        weight: 5,
-        opacity: 0.8,
-        dashArray: '8, 6',
-      }).addTo(map);
+    // Positions fictives pour la démonstration.
+    const demoBuses = [
+      { id: 'D1', position: [33.898, -5.545] },
+      { id: 'D2', position: [33.908, -5.527] },
+      { id: 'D3', position: [33.887, -5.565] },
+    ];
+
+    demoBuses.forEach((item) => {
+      const bus = buses.find((b) => b.id === item.id);
 
       const icon = L.divIcon({
         className: '',
@@ -245,200 +230,111 @@ function MeknesMap({ onBusClick }) {
             background:#F47C20;
             color:white;
             border:3px solid white;
+            padding:8px 10px;
             border-radius:14px;
-            padding:9px 11px;
+            font-weight:800;
             font-size:13px;
-            font-weight:900;
-            box-shadow:0 4px 15px #0004;
+            box-shadow:0 4px 15px #0003;
             white-space:nowrap;
-            text-align:center;
+            display:flex;
+            gap:5px;
+            align-items:center;
           ">
-            🚌 ${route.id}
+            🚌 ${item.id}
           </div>
         `,
-        iconSize: [76, 43],
-        iconAnchor: [38, 21],
+        iconSize: [75, 44],
+        iconAnchor: [37, 22],
       });
 
-      const marker = L.marker(route.points[0], {
-        icon,
-        zIndexOffset: 100,
-      }).addTo(map);
-
-      const bus = buses.find((b) => b.id === route.id);
-
-      marker.bindTooltip(`${route.id} · ${bus.to} · Simulation`);
-
-      marker.on('click', () => {
-        callbackRef.current(bus);
-      });
-
-      markersRef.current[route.id] = marker;
-
-      // Chaque bus commence à une position différente.
-      progressRef.current[route.id] = index * 0.16;
-
-      L.circleMarker(route.points[0], {
-        radius: 6,
-        color: route.color,
-        fillColor: '#FFFFFF',
-        fillOpacity: 1,
-        weight: 3,
-      }).addTo(map);
-
-      L.circleMarker(route.points[route.points.length - 1], {
-        radius: 7,
-        color: route.color,
-        fillColor: route.color,
-        fillOpacity: 1,
-      }).addTo(map);
+      L.marker(item.position, { icon })
+        .addTo(map)
+        .bindTooltip(`${item.id} · ${bus.to} · ${bus.eta} min (simulation)`)
+        .on('click', () => callbackRef.current(bus));
     });
 
-    const resizeTimer = setTimeout(() => {
+    const demoStops = [
+      { name: 'Hamria', position: [33.9, -5.548] },
+      { name: 'Centre de Meknès', position: [33.894, -5.552] },
+      { name: 'Secteur Médina', position: [33.896, -5.566] },
+    ];
+
+    demoStops.forEach((stop) => {
+      L.circleMarker(stop.position, {
+        radius: 6,
+        color: '#16324F',
+        weight: 2,
+        fillColor: '#FFFFFF',
+        fillOpacity: 1,
+      })
+        .addTo(map)
+        .bindTooltip(stop.name + ' · repère de démonstration');
+    });
+
+    const resizeId = setTimeout(() => {
       map.invalidateSize();
-    }, 200);
+    }, 150);
 
     return () => {
-      clearTimeout(resizeTimer);
+      clearTimeout(resizeId);
       map.remove();
-      mapRef.current = null;
-      markersRef.current = {};
     };
   }, []);
 
-  // Animation automatique des bus.
-  useEffect(() => {
-    if (!playing) return;
-
-    const timer = setInterval(() => {
-      routesRef.current.forEach((route) => {
-        let progress = progressRef.current[route.id] ?? 0;
-
-        progress = (progress + 0.003) % 1;
-        progressRef.current[route.id] = progress;
-
-        const segments = route.points.length - 1;
-        const position = progress * segments;
-
-        const index = Math.min(Math.floor(position), segments - 1);
-
-        const fraction = position - index;
-
-        const start = route.points[index];
-        const end = route.points[index + 1];
-
-        const lat = start[0] + (end[0] - start[0]) * fraction;
-
-        const lng = start[1] + (end[1] - start[1]) * fraction;
-
-        const marker = markersRef.current[route.id];
-
-        if (marker) {
-          marker.setLatLng([lat, lng]);
-        }
-      });
-    }, 120);
-
-    return () => clearInterval(timer);
-  }, [playing]);
-
-  function restartSimulation() {
-    routesRef.current.forEach((route, index) => {
-      const initialProgress = index * 0.16;
-      progressRef.current[route.id] = initialProgress;
-
-      const segments = route.points.length - 1;
-      const position = initialProgress * segments;
-      const segmentIndex = Math.min(Math.floor(position), segments - 1);
-      const fraction = position - segmentIndex;
-      const start = route.points[segmentIndex];
-      const end = route.points[segmentIndex + 1];
-
-      const lat = start[0] + (end[0] - start[0]) * fraction;
-      const lng = start[1] + (end[1] - start[1]) * fraction;
-
-      markersRef.current[route.id]?.setLatLng([lat, lng]);
-    });
-
-    onRestart();
-    setPlaying(true);
-  }
-
   return (
-    <div style={{ width: '100%' }}>
+    <div
+      style={{
+        position: 'relative',
+        width: '100%',
+        height: '420px',
+        borderRadius: '20px',
+        overflow: 'hidden',
+        border: '1px solid #E5E7EB',
+        zIndex: 0,
+      }}
+    >
+      <div ref={mapContainer} style={{ width: '100%', height: '100%' }} />
+
       <div
         style={{
-          position: 'relative',
-          width: '100%',
-          height: 430,
-          borderRadius: 20,
-          overflow: 'hidden',
-          border: '1px solid #E5E7EB',
+          position: 'absolute',
+          top: 12,
+          left: 12,
+          zIndex: 500,
+          background: 'white',
+          color: '#16324F',
+          padding: '9px 12px',
+          borderRadius: 12,
+          fontSize: 12,
+          fontWeight: 800,
+          boxShadow: '0 3px 12px #0002',
+          pointerEvents: 'none',
         }}
       >
-        <div
-          ref={containerRef}
-          style={{
-            height: '100%',
-            width: '100%',
-          }}
-        />
-
-        <div
-          style={{
-            position: 'absolute',
-            top: 12,
-            left: 12,
-            zIndex: 500,
-            padding: '9px 12px',
-            borderRadius: 12,
-            background: '#FFFFFF',
-            color: '#16324F',
-            fontSize: 12,
-            fontWeight: 800,
-            boxShadow: '0 3px 12px #0002',
-            pointerEvents: 'none',
-          }}
-        >
-          📍 Meknès · Simulation
-        </div>
-      </div>
-
-      <div className="card" style={{ fontSize: 12, lineHeight: 1.8 }}>
-        <strong>Trajets de démonstration</strong>
-
-        <div style={{ color: '#F47C20' }}>● D1 — Gare → Médina</div>
-
-        <div style={{ color: '#16324F' }}>● D2 — Nord → Hamria</div>
-
-        <div style={{ color: '#16A34A' }}>● D3 — Sud → Centre</div>
-
-        <div className="muted" style={{ marginTop: 8 }}>
-          Positions et itinéraires fictifs. Les lignes ne représentent pas le
-          réseau officiel.
-        </div>
+        📍 Meknès · Simulation
       </div>
     </div>
   );
 }
 
 function App() {
-  const [demoPlaying, setDemoPlaying] = useState(true);
-  const [demoTick, setDemoTick] = useState(0);
+  const [covoitFrom, setCovoitFrom] = useState('');
+  const [covoitTo, setCovoitTo] = useState('');
+  const [covoitSearched, setCovoitSearched] = useState(false);
+  const [covoitRequests, setCovoitRequests] = useState([]);
 
-  useEffect(() => {
-    if (!demoPlaying) return;
+  const [showCovoitForm, setShowCovoitForm] = useState(false);
+  const [showCovoitSearch, setShowCovoitSearch] = useState(false);
 
-    const timer = setInterval(() => {
-      setDemoTick((previous) => previous + 1);
-    }, 8000);
+  const [newCovoitTrip, setNewCovoitTrip] = useState({
+    from: '',
+    to: '',
+    time: '',
+    seats: '1',
+    price: '',
+  });
 
-    return () => clearInterval(timer);
-  }, [demoPlaying]);
-
-  function getDemoEta(bus) {
-    return bus.eta - (demoTick % bus.eta);
-  }
+  const [publishedCovoitTrips, setPublishedCovoitTrips] = useState([]);
 
   const [lang, setLang] = useState(
     localStorage.getItem('wijhati_lang') || 'fr'
@@ -503,8 +399,7 @@ function App() {
           <div>
             <div className="muted">{t.arrives}</div>
             <div style={{ fontSize: 21, fontWeight: 900, color: ORANGE }}>
-              {getDemoEta(bus)}{' '}
-              <span style={{ fontSize: 13 }}>{t.minutes}</span>
+              {bus.eta} <span style={{ fontSize: 13 }}>{t.minutes}</span>
             </div>
           </div>
           <span className={'badge ' + bus.occupancy}>{t[bus.occupancy]}</span>
@@ -526,7 +421,7 @@ function App() {
     ['home', '⌂', t.home],
     ['map', '◈', t.map],
     ['routes', '⇄', t.routes],
-    ['favorites', '♡', t.fav],
+    ['covoit', '🚗', 'Covoit'],
     ['profile', '☻', t.profile],
   ];
 
@@ -626,12 +521,7 @@ function App() {
                   : 'تابع الحافلات التجريبية في مكناس.'}
               </p>
 
-              <MeknesMap
-                onBusClick={openBus}
-                playing={demoPlaying}
-                setPlaying={setDemoPlaying}
-                onRestart={() => setDemoTick(0)}
-              />
+              <MeknesMap onBusClick={openBus} />
 
               <div className="card">
                 <div style={{ fontWeight: 800, marginBottom: 8 }}>
@@ -678,7 +568,7 @@ function App() {
               >
                 <div className="muted">{t.arrives}</div>
                 <div style={{ fontSize: 54, fontWeight: 900, color: ORANGE }}>
-                  {getDemoEta(selected)}
+                  {selected.eta}
                 </div>
                 <div className="muted">{t.minutes}</div>
                 <p>
@@ -807,6 +697,361 @@ function App() {
                   </button>
                 </div>
               )}
+            </>
+          )}
+
+          {tab === 'covoit' && (
+            <>
+              <div className="row">
+                <div>
+                  <div className="muted">📍 Meknès · Mode démonstration</div>
+                  <h1>{lang === 'fr' ? 'Covoiturage' : 'التنقل التشاركي'}</h1>
+                </div>
+                <div className="logo">🚗</div>
+              </div>
+              <div className="hero" style={{ marginTop: 20 }}>
+                <h2>
+                  {lang === 'fr'
+                    ? 'Partagez vos trajets.'
+                    : 'شارك رحلتك مع الآخرين.'}
+                </h2>
+                <p>
+                  {lang === 'fr'
+                    ? 'Déplacez-vous ensemble à Meknès.'
+                    : 'تنقل مع الآخرين داخل مكناس.'}
+                </p>
+              </div>
+              {showCovoitSearch && (
+                <div className="card" id="covoit-search">
+                  {' '}
+                  <h2 style={{ marginBottom: 15 }}>
+                    {lang === 'fr' ? 'Trouver un trajet' : 'البحث عن رحلة'}
+                  </h2>
+                  <select
+                    className="field"
+                    value={covoitFrom}
+                    onChange={(e) => {
+                      setCovoitFrom(e.target.value);
+                      setCovoitSearched(false);
+                    }}
+                  >
+                    <option value="">Départ</option>
+                    {[
+                      'Hamria',
+                      'ENSAM Meknès',
+                      'Marjane Meknès',
+                      'Gare Meknès-Ville',
+                      'Place El Hedim',
+                    ].map((place) => (
+                      <option key={place} value={place}>
+                        {place}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    className="field"
+                    value={covoitTo}
+                    onChange={(e) => {
+                      setCovoitTo(e.target.value);
+                      setCovoitSearched(false);
+                    }}
+                  >
+                    <option value="">Destination</option>
+                    {[
+                      'Hamria',
+                      'ENSAM Meknès',
+                      'Marjane Meknès',
+                      'Gare Meknès-Ville',
+                      'Place El Hedim',
+                    ].map((place) => (
+                      <option key={place} value={place}>
+                        {place}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    className="primary"
+                    style={{ width: '100%' }}
+                    disabled={!covoitFrom || !covoitTo}
+                    onClick={() => setCovoitSearched(true)}
+                  >
+                    🔎 {lang === 'fr' ? 'Rechercher' : 'بحث'}
+                  </button>
+                </div>
+              )}
+              {covoitSearched && (
+                <div className="section">
+                  <h2>{lang === 'fr' ? 'Résultats' : 'النتائج'}</h2>
+
+                  {[...covoitTrips, ...publishedCovoitTrips].filter(
+                    (trip) => trip.from === covoitFrom && trip.to === covoitTo
+                  ).length === 0 ? (
+                    <div className="card">
+                      <p className="muted">
+                        {lang === 'fr'
+                          ? 'Aucun trajet trouvé.'
+                          : 'لم يتم العثور على رحلة.'}
+                      </p>
+                    </div>
+                  ) : (
+                    [...covoitTrips, ...publishedCovoitTrips]
+                      .filter(
+                        (trip) =>
+                          trip.from === covoitFrom && trip.to === covoitTo
+                      )
+                      .map((trip) => (
+                        <div className="card" key={trip.id}>
+                          <div className="row">
+                            <strong>
+                              {trip.from} → {trip.to}
+                            </strong>
+                            <strong style={{ color: '#F47C20' }}>
+                              {trip.price} DH
+                            </strong>
+                          </div>
+
+                          <p className="muted">
+                            🕒 {trip.time} · 💺 {trip.seats} places
+                          </p>
+                          <p className="muted">
+                            {lang === 'fr'
+                              ? 'Trajet fictif de démonstration'
+                              : 'رحلة افتراضية للتجربة'}
+                          </p>
+
+                          <button
+                            className="primary"
+                            style={{ width: '100%', marginTop: 12 }}
+                            disabled={covoitRequests.includes(trip.id)}
+                            onClick={() => {
+                              setCovoitRequests((previous) =>
+                                previous.includes(trip.id)
+                                  ? previous
+                                  : [...previous, trip.id]
+                              );
+                            }}
+                          >
+                            {covoitRequests.includes(trip.id)
+                              ? lang === 'fr'
+                                ? '✓ En attente'
+                                : '✓ قيد الانتظار'
+                              : lang === 'fr'
+                              ? 'Demander une place'
+                              : 'طلب مقعد'}
+                          </button>
+                        </div>
+                      ))
+                  )}
+                </div>
+              )}
+
+              <div className="section">
+                <h2>
+                  {lang === 'fr'
+                    ? 'Que souhaitez-vous faire ?'
+                    : 'ماذا تريد أن تفعل؟'}
+                </h2>
+
+                <div
+                  className="card"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setShowCovoitSearch(true)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setShowCovoitSearch(true);
+                    }
+                  }}
+                  style={{ cursor: 'pointer' }}
+                >
+                  <div className="row">
+                    <span style={{ fontSize: 28 }}>🔎</span>
+                    <div style={{ flex: 1 }}>
+                      <strong>
+                        {lang === 'fr' ? 'Chercher un trajet' : 'البحث عن رحلة'}
+                      </strong>
+                      <p className="muted">
+                        {lang === 'fr'
+                          ? 'Trouvez une place dans une voiture.'
+                          : 'ابحث عن مقعد في سيارة.'}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div
+                  className="card"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setShowCovoitForm(true)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setShowCovoitForm(true);
+                    }
+                  }}
+                  style={{ cursor: 'pointer' }}
+                >
+                  <div className="row">
+                    <span style={{ fontSize: 28 }}>🚗</span>
+                    <div style={{ flex: 1 }}>
+                      <strong>
+                        {lang === 'fr' ? 'Proposer un trajet' : 'عرض رحلة'}
+                      </strong>
+                      <p className="muted">
+                        {lang === 'fr'
+                          ? 'Partagez les places disponibles.'
+                          : 'شارك المقاعد المتوفرة في سيارتك.'}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              {showCovoitForm && (
+                <div className="card">
+                  <h2>{lang === 'fr' ? 'Proposer un trajet' : 'عرض رحلة'}</h2>
+
+                  {['from', 'to'].map((field) => (
+                    <select
+                      key={field}
+                      className="field"
+                      value={newCovoitTrip[field]}
+                      onChange={(e) =>
+                        setNewCovoitTrip({
+                          ...newCovoitTrip,
+                          [field]: e.target.value,
+                        })
+                      }
+                    >
+                      <option value="">
+                        {field === 'from'
+                          ? lang === 'fr'
+                            ? 'Départ'
+                            : 'الانطلاق'
+                          : lang === 'fr'
+                          ? 'Destination'
+                          : 'الوجهة'}
+                      </option>
+                      {[
+                        'Hamria',
+                        'ENSAM Meknès',
+                        'Marjane Meknès',
+                        'Gare Meknès-Ville',
+                        'Place El Hedim',
+                      ].map((place) => (
+                        <option key={place} value={place}>
+                          {place}
+                        </option>
+                      ))}
+                    </select>
+                  ))}
+
+                  <label className="muted">
+                    {lang === 'fr' ? 'Heure' : 'الساعة'}
+                  </label>
+                  <input
+                    className="field"
+                    type="time"
+                    value={newCovoitTrip.time}
+                    onChange={(e) =>
+                      setNewCovoitTrip({
+                        ...newCovoitTrip,
+                        time: e.target.value,
+                      })
+                    }
+                  />
+
+                  <label className="muted">
+                    {lang === 'fr' ? 'Places disponibles' : 'المقاعد المتاحة'}
+                  </label>
+                  <select
+                    className="field"
+                    value={newCovoitTrip.seats}
+                    onChange={(e) =>
+                      setNewCovoitTrip({
+                        ...newCovoitTrip,
+                        seats: e.target.value,
+                      })
+                    }
+                  >
+                    {[1, 2, 3, 4].map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+
+                  <label className="muted">
+                    {lang === 'fr' ? 'Prix (DH)' : 'الثمن بالدرهم'}
+                  </label>
+                  <input
+                    className="field"
+                    type="number"
+                    min="0"
+                    value={newCovoitTrip.price}
+                    onChange={(e) =>
+                      setNewCovoitTrip({
+                        ...newCovoitTrip,
+                        price: e.target.value,
+                      })
+                    }
+                  />
+
+                  <button
+                    className="primary"
+                    style={{ width: '100%', marginTop: 12 }}
+                    disabled={
+                      !newCovoitTrip.from ||
+                      !newCovoitTrip.to ||
+                      newCovoitTrip.from === newCovoitTrip.to ||
+                      !newCovoitTrip.time ||
+                      newCovoitTrip.price === '' ||
+                      !Number.isFinite(Number(newCovoitTrip.price)) ||
+                      Number(newCovoitTrip.price) < 0
+                    }
+                    onClick={() => {
+                      setPublishedCovoitTrips((previous) => [
+                        ...previous,
+                        {
+                          ...newCovoitTrip,
+                          id: Date.now(),
+                          seats: Number(newCovoitTrip.seats),
+                          price: Number(newCovoitTrip.price),
+                        },
+                      ]);
+                      setShowCovoitForm(false);
+                      setNewCovoitTrip({
+                        from: '',
+                        to: '',
+                        time: '',
+                        seats: '1',
+                        price: '',
+                      });
+                      alert(
+                        lang === 'fr'
+                          ? 'Trajet publié en mode démo !'
+                          : 'تم نشر الرحلة في الوضع التجريبي!'
+                      );
+                    }}
+                  >
+                    {lang === 'fr' ? 'Publier le trajet' : 'نشر الرحلة'}
+                  </button>
+
+                  <button
+                    className="link"
+                    style={{ marginTop: 10 }}
+                    onClick={() => setShowCovoitForm(false)}
+                  >
+                    {lang === 'fr' ? 'Annuler' : 'إلغاء'}
+                  </button>
+                </div>
+              )}
+              <p className="demo">
+                {lang === 'fr'
+                  ? 'Prototype scolaire · Données fictives'
+                  : 'نموذج مدرسي · بيانات افتراضية'}
+              </p>
             </>
           )}
           {tab === 'profile' && (
