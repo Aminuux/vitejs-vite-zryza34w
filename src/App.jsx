@@ -219,7 +219,7 @@ function MeknesMap({ onBusClick }) {
       { id: 'D2', position: [33.908, -5.527] },
       { id: 'D3', position: [33.887, -5.565] },
     ];
-
+const movingMarkers = [];
     demoBuses.forEach((item) => {
       const bus = buses.find((b) => b.id === item.id);
 
@@ -247,11 +247,30 @@ function MeknesMap({ onBusClick }) {
         iconAnchor: [37, 22],
       });
 
-      L.marker(item.position, { icon })
-        .addTo(map)
-        .bindTooltip(`${item.id} · ${bus.to} · ${bus.eta} min (simulation)`)
-        .on('click', () => callbackRef.current(bus));
+
+const marker = L.marker(item.position, { icon })
+  .addTo(map)
+  .bindTooltip(`${item.id} · ${bus.to} · ${bus.eta} min (simulation)`)
+  .on('click', () => callbackRef.current(bus));
+
+movingMarkers.push({
+  marker,
+  start: item.position,
+  phase: movingMarkers.length * 2,
+});
+
     });
+
+const animationTimer = setInterval(() => {
+  const time = Date.now() / 5000;
+
+  movingMarkers.forEach(({ marker, start, phase }) => {
+    const lat = start[0] + Math.sin(time + phase) * 0.001;
+    const lng = start[1] + Math.cos(time + phase) * 0.0015;
+
+    marker.setLatLng([lat, lng]);
+  });
+}, 1000);
 
     const demoStops = [
       { name: 'Hamria', position: [33.9, -5.548] },
@@ -277,6 +296,7 @@ function MeknesMap({ onBusClick }) {
 
     return () => {
       clearTimeout(resizeId);
+      clearInterval(animationTimer);
       map.remove();
     };
   }, []);
