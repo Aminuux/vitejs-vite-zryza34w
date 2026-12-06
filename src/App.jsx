@@ -44,6 +44,9 @@ const covoitTrips = [
     time: '08:30',
     seats: 2,
     price: 10,
+    driver: 'Karim',
+    rating: 4.8,
+    verified: true,
   },
   {
     id: 2,
@@ -52,6 +55,9 @@ const covoitTrips = [
     time: '09:15',
     seats: 3,
     price: 12,
+    driver: 'Imane',
+    rating: 4.9,
+    verified: true,
   },
   {
     id: 3,
@@ -60,6 +66,9 @@ const covoitTrips = [
     time: '14:00',
     seats: 1,
     price: 8,
+    driver: 'Youssef',
+    rating: 4.6,
+    verified: true,
   },
 ];
 
@@ -343,6 +352,8 @@ function App() {
   const [selectedRaw, setSelected] = useState(null);
   const [tick, setTick] = useState(0);
   const [reports, setReports] = useState({});
+  const [shareMsg, setShareMsg] = useState('');
+  const [installPrompt, setInstallPrompt] = useState(null);
   const [query, setQuery] = useState('');
   const [favorites, setFavorites] = useState(() =>
     JSON.parse(localStorage.getItem('wijhati_favs') || '[]')
@@ -358,6 +369,18 @@ function App() {
     return () => clearInterval(id);
   }, []);
 
+  useEffect(() => {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+    const onPrompt = (e) => {
+      e.preventDefault();
+      setInstallPrompt(e);
+    };
+    window.addEventListener('beforeinstallprompt', onPrompt);
+    return () => window.removeEventListener('beforeinstallprompt', onPrompt);
+  }, []);
+
   const buses = BASE_BUSES.map((b) => ({
     ...b,
     eta: b.eta - (tick % b.eta),
@@ -368,6 +391,38 @@ function App() {
     : null;
 
   const allStops = [...new Set(buses.flatMap((b) => b.stops))];
+
+  async function shareApp() {
+    const url = window.location.origin;
+    const text =
+      lang === 'fr'
+        ? 'Découvre WIJHATI : les bus de Meknès en direct, avec un plan B covoiturage.'
+        : 'اكتشف وجهتي: حافلات مكناس مباشرة مع خطة بديلة للتنقل التشاركي.';
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: 'WIJHATI', text, url });
+        setShareMsg(
+          lang === 'fr' ? 'Merci de partager WIJHATI !' : 'شكراً على المشاركة!'
+        );
+      } else {
+        await navigator.clipboard.writeText(text + ' ' + url);
+        setShareMsg(
+          lang === 'fr'
+            ? 'Lien copié, collez-le dans WhatsApp.'
+            : 'تم نسخ الرابط، الصقه في واتساب.'
+        );
+      }
+    } catch (e) {
+      // partage annulé par l'utilisateur
+    }
+  }
+
+  async function installApp() {
+    if (!installPrompt) return;
+    installPrompt.prompt();
+    await installPrompt.userChoice;
+    setInstallPrompt(null);
+  }
 
   function changeLanguage() {
     const next = lang === 'fr' ? 'ar' : 'fr';
@@ -668,21 +723,50 @@ function App() {
 
               <div className="section">
                 <h2>{t.stops}</h2>
-                {selected.stops.map((stop, i) => (
-                  <div
-                    key={stop}
-                    style={{
-                      display: 'flex',
-                      gap: 15,
-                      alignItems: 'center',
-                      padding: '16px 4px',
-                      borderBottom: '1px solid #e4e8ed',
-                    }}
-                  >
-                    <span style={{ color: ORANGE, fontWeight: 900 }}>●</span>
-                    <span>{stop}</span>
-                  </div>
-                ))}
+                {(() => {
+                  const nextIdx = 1 + (tick % (selected.stops.length - 1));
+                  return selected.stops.map((stop, i) => {
+                    const passed = i < nextIdx;
+                    const isNext = i === nextIdx;
+                    return (
+                      <div
+                        key={stop}
+                        style={{
+                          display: 'flex',
+                          gap: 15,
+                          alignItems: 'center',
+                          padding: '14px 4px',
+                          borderBottom: '1px solid #e4e8ed',
+                          opacity: passed ? 0.5 : 1,
+                        }}
+                      >
+                        <span
+                          style={{
+                            width: 26,
+                            textAlign: 'center',
+                            color: passed ? '#9aa4af' : ORANGE,
+                            fontWeight: 900,
+                          }}
+                        >
+                          {isNext ? '🚌' : passed ? '✓' : '●'}
+                        </span>
+                        <span
+                          style={{ fontWeight: isNext ? 800 : 400, flex: 1 }}
+                        >
+                          {stop}
+                        </span>
+                        {isNext && (
+                          <span
+                            className="badge"
+                            style={{ background: '#fff1e6', color: '#cb5e0b' }}
+                          >
+                            {lang === 'fr' ? 'Prochain arrêt' : 'المحطة القادمة'}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  });
+                })()}
               </div>
               <button
                 className="primary"
@@ -901,6 +985,39 @@ function App() {
                           <p className="muted">
                             🕒 {trip.time} · 💺 {trip.seats} places
                           </p>
+                          <div
+                            className="row"
+                            style={{
+                              justifyContent: 'flex-start',
+                              flexWrap: 'wrap',
+                              margin: '4px 0 8px',
+                            }}
+                          >
+                            <strong>👤 {trip.driver}</strong>
+                            {trip.verified ? (
+                              <span className="badge low">
+                                ✓{' '}
+                                {lang === 'fr'
+                                  ? 'Conducteur vérifié'
+                                  : 'سائق موثق'}
+                              </span>
+                            ) : (
+                              <span className="badge medium">
+                                {lang === 'fr' ? 'Non vérifié' : 'غير موثق'}
+                              </span>
+                            )}
+                            {trip.rating && (
+                              <span className="muted">
+                                ★ {trip.rating.toFixed(1)}
+                              </span>
+                            )}
+                          </div>
+                          <p className="muted">
+                            🤝{' '}
+                            {lang === 'fr'
+                              ? 'Partage de frais, sans bénéfice'
+                              : 'تقاسم المصاريف دون ربح'}
+                          </p>
                           <p className="muted">
                             {lang === 'fr'
                               ? 'Trajet fictif de démonstration'
@@ -1106,6 +1223,9 @@ function App() {
                           id: Date.now(),
                           seats: Number(newCovoitTrip.seats),
                           price: Number(newCovoitTrip.price),
+                          driver: lang === 'fr' ? 'Vous' : 'أنت',
+                          rating: null,
+                          verified: false,
                         },
                       ]);
                       setShowCovoitForm(false);
@@ -1159,6 +1279,52 @@ function App() {
                     {lang === 'fr' ? 'العربية' : 'Français'}
                   </button>
                 </div>
+              </div>
+              <div className="card">
+                <strong>
+                  🎁 {lang === 'fr' ? 'Inviter un ami' : 'ادع صديقاً'}
+                </strong>
+                <p className="muted">
+                  {lang === 'fr'
+                    ? 'Partagez WIJHATI avec vos amis et votre classe.'
+                    : 'شارك وجهتي مع أصدقائك وزملائك.'}
+                </p>
+                <button
+                  className="primary"
+                  style={{ width: '100%' }}
+                  onClick={shareApp}
+                >
+                  {lang === 'fr' ? 'Partager le lien' : 'شارك الرابط'}
+                </button>
+                {shareMsg && (
+                  <p className="muted" style={{ marginTop: 10 }}>
+                    ✓ {shareMsg}
+                  </p>
+                )}
+              </div>
+              <div className="card">
+                <strong>
+                  📲{' '}
+                  {lang === 'fr' ? "Installer l'application" : 'ثبّت التطبيق'}
+                </strong>
+                <p className="muted">
+                  {installPrompt
+                    ? lang === 'fr'
+                      ? "Ajoutez WIJHATI à votre écran d'accueil."
+                      : 'أضف وجهتي إلى شاشتك الرئيسية.'
+                    : lang === 'fr'
+                    ? "iPhone : Partager, puis « Sur l'écran d'accueil ». Android : menu ⋮, puis « Installer l'application »."
+                    : 'آيفون: مشاركة ثم «إضافة إلى الشاشة الرئيسية». أندرويد: القائمة ⋮ ثم «تثبيت التطبيق».'}
+                </p>
+                {installPrompt && (
+                  <button
+                    className="primary"
+                    style={{ width: '100%' }}
+                    onClick={installApp}
+                  >
+                    {lang === 'fr' ? 'Installer' : 'تثبيت'}
+                  </button>
+                )}
               </div>
               <div className="card">
                 <strong>WIJHATI — Version Beta</strong>
