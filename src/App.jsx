@@ -4,7 +4,7 @@ import 'leaflet/dist/leaflet.css';
 const ORANGE = '#F47C20';
 const NAVY = '#16324F';
 
-const buses = [
+const BASE_BUSES = [
   {
     id: 'D1',
     from: 'Gare Meknès-Ville',
@@ -219,9 +219,9 @@ function MeknesMap({ onBusClick }) {
       { id: 'D2', position: [33.908, -5.527] },
       { id: 'D3', position: [33.887, -5.565] },
     ];
-const movingMarkers = [];
+
     demoBuses.forEach((item) => {
-      const bus = buses.find((b) => b.id === item.id);
+      const bus = BASE_BUSES.find((b) => b.id === item.id);
 
       const icon = L.divIcon({
         className: '',
@@ -247,30 +247,11 @@ const movingMarkers = [];
         iconAnchor: [37, 22],
       });
 
-
-const marker = L.marker(item.position, { icon })
-  .addTo(map)
-  .bindTooltip(`${item.id} · ${bus.to} · ${bus.eta} min (simulation)`)
-  .on('click', () => callbackRef.current(bus));
-
-movingMarkers.push({
-  marker,
-  start: item.position,
-  phase: movingMarkers.length * 2,
-});
-
+      L.marker(item.position, { icon })
+        .addTo(map)
+        .bindTooltip(`${item.id} · ${bus.to} · ${bus.eta} min (simulation)`)
+        .on('click', () => callbackRef.current(bus));
     });
-
-const animationTimer = setInterval(() => {
-  const time = Date.now() / 5000;
-
-  movingMarkers.forEach(({ marker, start, phase }) => {
-    const lat = start[0] + Math.sin(time + phase) * 0.001;
-    const lng = start[1] + Math.cos(time + phase) * 0.0015;
-
-    marker.setLatLng([lat, lng]);
-  });
-}, 1000);
 
     const demoStops = [
       { name: 'Hamria', position: [33.9, -5.548] },
@@ -296,7 +277,6 @@ const animationTimer = setInterval(() => {
 
     return () => {
       clearTimeout(resizeId);
-      clearInterval(animationTimer);
       map.remove();
     };
   }, []);
@@ -360,7 +340,9 @@ function App() {
     localStorage.getItem('wijhati_lang') || 'fr'
   );
   const [tab, setTab] = useState('home');
-  const [selected, setSelected] = useState(null);
+  const [selectedRaw, setSelected] = useState(null);
+  const [tick, setTick] = useState(0);
+  const [reports, setReports] = useState({});
   const [query, setQuery] = useState('');
   const [favorites, setFavorites] = useState(() =>
     JSON.parse(localStorage.getItem('wijhati_favs') || '[]')
@@ -370,6 +352,21 @@ function App() {
   const [result, setResult] = useState(false);
 
   const t = translations[lang];
+
+  useEffect(() => {
+    const id = setInterval(() => setTick((x) => x + 1), 8000);
+    return () => clearInterval(id);
+  }, []);
+
+  const buses = BASE_BUSES.map((b) => ({
+    ...b,
+    eta: b.eta - (tick % b.eta),
+    occupancy: reports[b.id] ? reports[b.id].level : b.occupancy,
+  }));
+  const selected = selectedRaw
+    ? buses.find((b) => b.id === selectedRaw.id)
+    : null;
+
   const allStops = [...new Set(buses.flatMap((b) => b.stops))];
 
   function changeLanguage() {
@@ -598,6 +595,77 @@ function App() {
                   </span>
                 </p>
               </div>
+
+              {selected.occupancy === 'high' && (
+                <div
+                  className="card"
+                  style={{ background: '#fff4eb', borderColor: '#f9d3b3' }}
+                >
+                  <strong>
+                    🚗{' '}
+                    {lang === 'fr'
+                      ? 'Ce bus est presque plein'
+                      : 'هذه الحافلة شبه ممتلئة'}
+                  </strong>
+                  <p className="muted">
+                    {lang === 'fr'
+                      ? 'Plan B : covoiturage dès 8 DH.'
+                      : 'خطة بديلة: تنقل تشاركي ابتداءً من 8 دراهم.'}
+                  </p>
+                  <button
+                    className="primary"
+                    style={{ width: '100%' }}
+                    onClick={() => {
+                      setShowCovoitSearch(true);
+                      setTab('covoit');
+                    }}
+                  >
+                    {lang === 'fr'
+                      ? 'Voir le covoiturage →'
+                      : 'عرض التنقل التشاركي →'}
+                  </button>
+                </div>
+              )}
+
+              <div className="card">
+                <strong>
+                  📣{' '}
+                  {lang === 'fr' ? "Signaler l'affluence" : 'أبلغ عن الازدحام'}
+                </strong>
+                <p className="muted">
+                  {lang === 'fr'
+                    ? 'Aidez les autres voyageurs : comment est ce bus ?'
+                    : 'ساعد المسافرين: كيف حال هذه الحافلة؟'}
+                </p>
+                <div className="row">
+                  {['low', 'medium', 'high'].map((lvl) => (
+                    <button
+                      key={lvl}
+                      className={'badge ' + lvl}
+                      style={{
+                        flex: 1,
+                        border: 0,
+                        padding: '12px 8px',
+                        fontSize: 13,
+                      }}
+                      onClick={() =>
+                        setReports({ ...reports, [selected.id]: { level: lvl } })
+                      }
+                    >
+                      {t[lvl]}
+                    </button>
+                  ))}
+                </div>
+                {reports[selected.id] && (
+                  <p className="muted" style={{ marginTop: 10 }}>
+                    ✓{' '}
+                    {lang === 'fr'
+                      ? 'Merci ! Signalement reçu à l’instant.'
+                      : 'شكراً! تم استلام البلاغ.'}
+                  </p>
+                )}
+              </div>
+
               <div className="section">
                 <h2>{t.stops}</h2>
                 {selected.stops.map((stop, i) => (
